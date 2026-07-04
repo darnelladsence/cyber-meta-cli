@@ -1,0 +1,53 @@
+# GoReleaser config for the cmeta CLI. We self-host the artifacts on the site
+# (not GitHub), so a snapshot build is enough:
+#
+#   cd cli && goreleaser release --snapshot --clean
+#
+# then ship dist/ to the server (scripts/release_cli.sh does both).
+version: 2
+
+project_name: cmeta
+
+before:
+  hooks:
+    - go mod tidy
+
+builds:
+  - id: cmeta
+    main: ./cmd/cmeta
+    binary: cmeta
+    env:
+      - CGO_ENABLED=0
+    ldflags:
+      - -s -w -X main.version={{ .Version }}
+    goos:
+      - linux
+      - darwin
+      - windows
+    goarch:
+      - amd64
+      - arm64
+    ignore:
+      - goos: windows
+        goarch: arm64
+
+archives:
+  - id: cmeta
+    # Stable names (no version) so the install.sh URLs never change; each
+    # release overwrites "latest" on the server.
+    name_template: "cmeta_{{ .Os }}_{{ .Arch }}"
+    format: tar.gz
+    format_overrides:
+      - goos: windows
+        format: zip
+    files:
+      - README.md
+
+checksum:
+  name_template: "checksums.txt"
+
+snapshot:
+  version_template: "{{ incpatch .Version }}-dev"
+
+release:
+  disable: true # self-hosted; no GitHub release
