@@ -7,8 +7,7 @@ de-identified WHOIS, backed by self-built datasets and multi-region measurement.
 ```console
 $ cmeta ip 1.1.1.1
 1.1.1.1  verdict=caution  clean 54 / risk 46  conf 0.83
-  AS13335 Cloudflare · Sydney AU · usage=datacenter
-  • Announced by a datacenter/CDN network
+  AS13335 CLOUDFLARENET · Sydney AU · usage=datacenter · rdns one.one.one.one
 $ cmeta me                # your current exit IP, as the internet sees it
 $ cmeta asn 15169         # ASN summary: name, type, prefixes, reputation
 $ cmeta whois example.com # domain age / NRD level, registrant PII-free
@@ -62,6 +61,8 @@ Exit codes: `0` ok · `1` error · `2` whois domain not in corpus.
   connected address family (IPv4 or IPv6).
 - `cmeta whois` covers domains in our corpus only; unknown domains return
   `found:false` (no live WHOIS fallback in v1).
+- The per-signal evidence bullets under `cmeta ip` are currently returned in
+  Chinese (zh-CN); an English variant is planned on the API side.
 
 ## Related
 

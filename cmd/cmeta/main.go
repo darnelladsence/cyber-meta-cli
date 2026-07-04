@@ -21,6 +21,7 @@ import (
 	"fmt"
 	"io"
 	"net/http"
+	"net/url"
 	"os"
 	"strconv"
 	"strings"
@@ -28,7 +29,7 @@ import (
 )
 
 // version is overridable at build time: -ldflags "-X main.version=<v>".
-var version = "0.1.1"
+var version = "0.1.2"
 
 const defaultAPI = "https://api.ipok.dev"
 
@@ -102,7 +103,7 @@ func run(argv []string) int {
 		if len(pos) < 2 {
 			return fail("usage: cmeta ip <ip>")
 		}
-		return cmdProfile(opt, "/v1/ip/"+pos[1])
+		return cmdProfile(opt, "/v1/ip/"+url.PathEscape(pos[1]))
 	case "me":
 		return cmdProfile(opt, "/v1/me")
 	case "whois":
@@ -153,11 +154,11 @@ func cmdProfile(opt options, path string) int {
 	if err != nil {
 		return fail("%v", err)
 	}
-	if status == http.StatusNotFound || status == 422 {
+	if status == http.StatusNotFound {
 		return fail("not found")
 	}
 	if status != 200 {
-		return fail("server returned HTTP %d", status)
+		return failHTTP(body, status)
 	}
 	if opt.jsonOut {
 		os.Stdout.Write(body)
@@ -174,7 +175,7 @@ func cmdProfile(opt options, path string) int {
 	}
 	c := newColor(opt.noColor)
 	fmt.Printf("%s  %s  clean %d / risk %d  conf %.2f\n",
-		bold(p.IP), c.verdict(p.Verdict), p.CleanScore, p.RiskScore, p.Confidence)
+		p.IP, c.verdict(p.Verdict), p.CleanScore, p.RiskScore, p.Confidence)
 	loc := strings.TrimSpace(strings.Trim(p.Geo.City+" "+p.Geo.CountryCode, " "))
 	asn := ""
 	if p.ASN.ASN != 0 {
@@ -211,15 +212,12 @@ type whoisLookup struct {
 }
 
 func cmdWhois(opt options, domain string) int {
-	body, status, err := apiGet(opt, "/v1/whois/"+domain)
+	body, status, err := apiGet(opt, "/v1/whois/"+url.PathEscape(domain))
 	if err != nil {
 		return fail("%v", err)
 	}
-	if status == 422 {
-		return fail("invalid domain")
-	}
 	if status != 200 {
-		return fail("server returned HTTP %d", status)
+		return failHTTP(body, status)
 	}
 	if opt.jsonOut {
 		os.Stdout.Write(body)
@@ -232,7 +230,7 @@ func cmdWhois(opt options, domain string) int {
 	}
 	if !w.Found {
 		if !opt.quiet {
-			fmt.Printf("%s  not in corpus\n", bold(w.Domain))
+			fmt.Printf("%s  not in corpus\n", w.Domain)
 		}
 		return 2
 	}
@@ -253,7 +251,7 @@ func cmdWhois(opt options, domain string) int {
 	if w.NRDLevel != "" {
 		tag = "  " + c.nrd(w.NRDLevel)
 	}
-	fmt.Printf("%s  age %s%s\n", bold(w.RegistrableDomain), age, tag)
+	fmt.Printf("%s  age %s%s\n", w.RegistrableDomain, age, tag)
 	fmt.Printf("  created %s · expires %s\n", dash(w.CreateDate), dash(w.ExpireDate))
 	fmt.Printf("  registrar %s · country %s · dnssec %s\n",
 		dash(w.Registrar), dash(w.RegistrantCountry), dash(w.DNSSEC))
@@ -289,11 +287,8 @@ func cmdAsn(opt options, arg string) int {
 	if status == http.StatusNotFound {
 		return fail("ASN not found")
 	}
-	if status == 422 {
-		return fail("invalid ASN")
-	}
 	if status != 200 {
-		return fail("server returned HTTP %d", status)
+		return failHTTP(body, status)
 	}
 	if opt.jsonOut {
 		os.Stdout.Write(body)
@@ -309,7 +304,7 @@ func cmdAsn(opt options, arg string) int {
 		return 0
 	}
 	c := newColor(opt.noColor)
-	fmt.Printf("%s  %s  %s\n", bold(fmt.Sprintf("AS%d", a.ASN)), dash(a.ASName), c.repTier(a.ReputationTier))
+	fmt.Printf("%s  %s  %s\n", fmt.Sprintf("AS%d", a.ASN), dash(a.ASName), c.repTier(a.ReputationTier))
 	fmt.Printf("  country %s · type %s (conf %.2f) · prefixes %d (v4 %d / v6 %d)\n",
 		dash(a.CountryCode), dash(a.ISPType), a.ISPConfidence, a.TotalPrefixes, a.V4Prefixes, a.V6Prefixes)
 	if a.IOCPrefixes > 0 {
@@ -377,8 +372,6 @@ func dash(s string) string {
 	return s
 }
 
-func bold(s string) string { return s }
-
 type colorizer struct{ on bool }
 
 func newColor(noColor bool) colorizer { return colorizer{on: !noColor} }
@@ -429,6 +422,21 @@ func isTTY() bool {
 		return false
 	}
 	return (fi.Mode() & os.ModeCharDevice) != 0
+}
+
+// failHTTP reports a non-200 response, surfacing the API's JSON `detail`
+// message when it is a plain string (FastAPI validation errors ship a list —
+// those keep the generic form).
+func failHTTP(body []byte, status int) int {
+	var e struct {
+		Detail any `json:"detail"`
+	}
+	if err := json.Unmarshal(body, &e); err == nil {
+		if s, ok := e.Detail.(string); ok && s != "" {
+			return fail("HTTP %d: %s", status, s)
+		}
+	}
+	return fail("server returned HTTP %d", status)
 }
 
 func fail(format string, a ...any) int {
