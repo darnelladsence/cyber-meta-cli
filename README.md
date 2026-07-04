@@ -46,8 +46,9 @@ cmeta version
 ```
 
 Flags: `--api <base>` (or `$CMETA_API`, default `https://api.ipok.dev`),
-`--json` (raw response), `-q/--quiet` (terse, script-friendly),
-`--timeout <dur>`, `--no-color`.
+`--lang <zh|en>` (evidence language, default follows `$LANG`), `--json`
+(raw response), `-q/--quiet` (terse, script-friendly), `--timeout <dur>`,
+`--no-color`.
 
 Exit codes: `0` ok · `1` error · `2` whois domain not in corpus.
 
@@ -61,8 +62,8 @@ Exit codes: `0` ok · `1` error · `2` whois domain not in corpus.
   connected address family (IPv4 or IPv6).
 - `cmeta whois` covers domains in our corpus only; unknown domains return
   `found:false` (no live WHOIS fallback in v1).
-- The per-signal evidence bullets under `cmeta ip` are currently returned in
-  Chinese (zh-CN); an English variant is planned on the API side.
+- The per-signal evidence bullets under `cmeta ip` follow `--lang` / `$LANG`
+  (`zh` or `en`), sent to the API as `Accept-Language`.
 
 ## Related
 

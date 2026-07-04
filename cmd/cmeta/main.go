@@ -29,7 +29,7 @@ import (
 )
 
 // version is overridable at build time: -ldflags "-X main.version=<v>".
-var version = "0.1.2"
+var version = "0.1.3"
 
 const defaultAPI = "https://api.ipok.dev"
 
@@ -39,6 +39,7 @@ type options struct {
 	quiet   bool
 	timeout time.Duration
 	noColor bool
+	lang    string // "zh" or "en" — sent as Accept-Language
 }
 
 func main() {
@@ -46,7 +47,7 @@ func main() {
 }
 
 func run(argv []string) int {
-	opt := options{api: defaultAPI, timeout: 15 * time.Second}
+	opt := options{api: defaultAPI, timeout: 15 * time.Second, lang: defaultLang()}
 	if v := os.Getenv("CMETA_API"); v != "" {
 		opt.api = v
 	}
@@ -63,6 +64,18 @@ func run(argv []string) int {
 		case a == "-h" || a == "--help":
 			usage()
 			return 0
+		case strings.HasPrefix(a, "--lang="):
+			if !setLang(&opt, strings.TrimPrefix(a, "--lang=")) {
+				return fail("invalid --lang (want zh or en)")
+			}
+		case a == "--lang":
+			if i+1 >= len(argv) {
+				return fail("flag %s needs a value", a)
+			}
+			i++
+			if !setLang(&opt, argv[i]) {
+				return fail("invalid --lang (want zh or en)")
+			}
 		case a == "--api" || a == "--timeout":
 			if i+1 >= len(argv) {
 				return fail("flag %s needs a value", a)
@@ -330,6 +343,7 @@ func apiGet(opt options, path string) ([]byte, int, error) {
 		req.Header.Set("User-Agent", "cmeta/"+version)
 		req.Header.Set("X-CM-Client", "cli")
 		req.Header.Set("Accept", "application/json")
+		req.Header.Set("Accept-Language", opt.lang)
 		resp, err := client.Do(req)
 		if err != nil {
 			cancel()
@@ -416,6 +430,27 @@ func (c colorizer) repTier(t string) string {
 	}
 }
 
+// defaultLang follows the shell locale: zh* -> zh, everything else en.
+func defaultLang() string {
+	for _, k := range []string{"LC_ALL", "LC_MESSAGES", "LANG"} {
+		if v := os.Getenv(k); v != "" {
+			if strings.HasPrefix(strings.ToLower(v), "zh") {
+				return "zh"
+			}
+			return "en"
+		}
+	}
+	return "en"
+}
+
+func setLang(opt *options, v string) bool {
+	if v != "zh" && v != "en" {
+		return false
+	}
+	opt.lang = v
+	return true
+}
+
 func isTTY() bool {
 	fi, err := os.Stdout.Stat()
 	if err != nil {
@@ -456,6 +491,7 @@ Usage:
 
 Flags:
   --api <base>     API base URL (default `+defaultAPI+`, or $CMETA_API)
+  --lang <zh|en>   evidence language (default follows $LANG)
   --json           print the raw JSON response
   -q, --quiet      terse output for scripts
   --timeout <dur>  request timeout (default 15s)

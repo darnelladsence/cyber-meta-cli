@@ -1,9 +1,9 @@
-# GoReleaser config for the cmeta CLI. We self-host the artifacts on the site
-# (not GitHub), so a snapshot build is enough:
-#
-#   cd cli && goreleaser release --snapshot --clean
-#
-# then ship dist/ to the server (scripts/release_cli.sh does both).
+# GoReleaser config for the cmeta CLI. Releases are driven by scripts/
+# release_cli.sh: it syncs cli/ to the public repo (darnelladsence/
+# cyber-meta-cli), tags the semver there, runs a REAL `goreleaser release`
+# (GitHub Release with binaries + checksums), and copies the artifacts back
+# into cli-dist/dl for the site's self-hosted /install.sh channel — one tag,
+# one version, both channels.
 version: 2
 
 project_name: cmeta
@@ -47,8 +47,7 @@ archives:
 checksum:
   name_template: "checksums.txt"
 
-snapshot:
-  version_template: "{{ incpatch .Version }}-dev"
-
 release:
-  disable: true # self-hosted; no GitHub release
+  github:
+    owner: darnelladsence
+    name: cyber-meta-cli
